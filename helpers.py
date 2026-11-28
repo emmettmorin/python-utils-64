@@ -1,72 +1,45 @@
-import re
-import urllib.parse
-from typing import Any, Dict, Union
+import functools
+import logging
+from typing import Any, Callable, TypeVar, ParamSpec
 
+P = ParamSpec('P')
+R = TypeVar('R')
 
 class RobloxDataError(Exception):
-    """Base exception for corrupted or edge-case Roblox payloads."""
+    """Custom error for Roblox API or data oddities."""
     pass
 
+def robust_processor(func: Callable[P, R]) -> Callable[P, R | None]:
+    """Decorator for catching Roblox-specific edge case failures."""
+    @functools.wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R | None:
+        try:
+            return func(*args, **kwargs)
+        except (KeyError, TypeError, ValueError) as e:
+            logging.warning(f"Roblox data malformation in {func.__name__}: {e}")
+            return None
+        except Exception as e:
+            logging.error(f"Critical runtime failure in {func.__name__}: {type(e).__name__}")
+            raise RobloxDataError(f"Processing failed: {e}") from e
+    return wrapper
 
-def extract_asset_id(input_value: Union[str, int]) -> int:
-    """Extracts and validates a Roblox Asset/Place ID from various inputs."""
-    if isinstance(input_value, int):
-        if input_value <= 0 or input_value > 2**63 - 1:
-            raise RobloxDataError(f"Out-of-bounds asset ID integer: {input_value}")
-        return input_value
-
-    clean_str = str(input_value).strip()
-    if not clean_str:
-        raise RobloxDataError("Empty string provided as asset ID")
-
-    url_match = re.search(r"(?:games|library|catalog)/(\d+)", clean_str, re.IGNORECASE)
-    if url_match:
-        return int(url_match.group(1))
-
-    if clean_str.isdigit():
-        return int(clean_str)
-
-    parsed_url = urllib.parse.urlparse(clean_str)
-    query_params = urllib.parse.parse_qs(parsed_url.query)
-    if "id" in query_params and query_params["id"][0].isdigit():
-        return int(query_params["id"][0])
-
-    raise RobloxDataError(f"Unable to extract valid Roblox ID from: {input_value}")
-
-
-def sanitize_cookie(cookie: str) -> str:
-    """Edge-case repair and validation for .ROBLOSECURITY cookies."""
-    if not isinstance(cookie, str):
-        raise RobloxDataError("Cookie must be a string")
-
-    trimmed = cookie.strip().strip('"').strip("'")
-    warning_prefix = "_|WARNING:-DO-NOT-SHARE-THIS.--"
-
-    if warning_prefix in trimmed:
-        start_idx = trimmed.find(warning_prefix)
-        trimmed = trimmed[start_idx:]
-    elif not trimmed.startswith("_|WARNING"):
-        trimmed = f"{warning_prefix}{trimmed}"
-
-    if len(trimmed) < 100:
-        raise RobloxDataError("Malformed or truncated Roblox security cookie")
-
-    return trimmed
-
-
-def safe_extract_nested(data: Dict[str, Any], path: str, fallback: Any = None) -> Any:
-    """Safely traverse unpredictable Roblox JSON response schemas."""
-    keys = path.split(".")
-    curr: Any = data
+@robust_processor
+def safe_extract(data: dict, keys: list[str]) -> Any:
+    """Deep extraction with graceful failure for missing keys."""
+    current = data
     for key in keys:
-        if isinstance(curr, dict) and key in curr:
-            curr = curr[key]
-        elif isinstance(curr, list) and key.isdigit():
-            idx = int(key)
-            if 0 <= idx < len(curr):
-                curr = curr[idx]
-            else:
-                return fallback
-        else:
-            return fallback
-    return curr
+        if not isinstance(current, dict) or key not in current:
+            raise KeyError(f"Key {key} not present in structure")
+        current = current[key]
+    return current
+
+def validate_roblox_id(id_val: Any) -> int:
+    """Coercion logic for quirky numeric Roblox IDs."""
+    try:
+        candidate = int(id_val)
+        if candidate <= 0:
+            raise ValueError("Non-positive ID")
+        return candidate
+    except (TypeError, ValueError):
+        logging.error(f"Invalid ID encountered: {id_val}")
+        return 0
