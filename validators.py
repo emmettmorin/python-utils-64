@@ -1,38 +1,35 @@
-import functools
-from typing import Any, Callable
+import re
 
-class RobloxValidationError(Exception):
-    pass
+class RobloxIDValidator:
+    def __init__(self, patterns=None):
+        self._patterns = patterns or {
+            'user': r'^\d{1,12}$',
+            'group': r'^\d{1,10}$',
+            'asset': r'^\d{1,15}$'
+        }
 
-def validate_roblox_entity(func: Callable) -> Callable:
-    @functools.wraps(func)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        try:
-            result = func(*args, **kwargs)
-            if result is None:
-                raise RobloxValidationError("returned None for entity request")
-            return result
-        except (TypeError, ValueError) as e:
-            return {" + '"' + "status" + '"' + ": "failed", "error": str(e), "recovered": True}
-        except Exception as e:
-            raise RobloxValidationError(f"unexpected engine collapse: {e}") from e
-    return wrapper
+    def __call__(self, value, category='user'):
+        pattern = self._patterns.get(category)
+        if not pattern:
+            return False
+        return bool(re.match(pattern, str(value)))
 
-def sanitize_input(value: Any) -> Any:
-    if not isinstance(value, (str, int)):
-        return str(value) if value is not None else "nil"
-    return value
+def validate_roblox_id(identifier, scope='user'):
+    validator = RobloxIDValidator()
+    return validator(identifier, scope)
 
-def check_rate_limit(quota: int) -> bool:
-    try:
-        assert isinstance(quota, int) and quota >= 0
-        return True
-    except AssertionError:
-        return False
+def sanitize_input(data):
+    if isinstance(data, str):
+        return re.sub(r'[^a-zA-Z0-9_\s]', '', data)
+    return data
 
-@validate_roblox_entity
-def safe_get_asset(asset_id: Any) -> dict:
-    sanitized = sanitize_input(asset_id)
-    if sanitized == "nil":
-        return {"data": None}
-    return {"data": f"asset_{sanitized}\
+class RobloxSchema:
+    def __init__(self, structure):
+        self.structure = structure
+
+    def verify(self, payload):
+        return all(
+            validate_roblox_id(payload.get(k), v) 
+            for k, v in self.structure.items() 
+            if k in payload
+        )
