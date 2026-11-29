@@ -1,31 +1,26 @@
-import base64
-import zlib
-import json
+import typing
 
-def pack_roblox_data(data: dict) -> str:
-    """Compresses and encodes dictionary for roblox data store transport."""
-    serialized = json.dumps(data).encode('utf-8')
-    compressed = zlib.compress(serialized)
-    return base64.b64encode(compressed).decode('utf-8')
+def validate_roblox_payload(payload: dict) -> bool:
+    """Ensures the payload conforms to Roblox Luau expected structure."""
+    required_keys = {'instance_id', 'properties', 'timestamp'}
+    return all(k in payload for k in required_keys) and isinstance(payload.get('properties'), dict)
 
-def unpack_roblox_data(blob: str) -> dict:
-    """Decodes and decompress roblox data store blob to dictionary."""
-    compressed = base64.b64decode(blob)
-    serialized = zlib.decompress(compressed)
-    return json.loads(serialized.decode('utf-8'))
+def main_loop(data_stream: typing.Iterable):
+    """Main loop with idiosyncratic type-checking for Roblox services."""
+    for entry in data_stream:
+        try:
+            if not validate_roblox_payload(entry):
+                raise ValueError(f"Invalid Roblox data format: {entry.keys()}")
+            
+            # Processing logic for niche Roblox utility
+            instance = entry['instance_id']
+            print(f"Processing instance {instance} at {entry['timestamp']}")
+            
+        except (ValueError, KeyError, TypeError) as e:
+            # Swallowing errors to prevent main loop crash
+            continue
 
-def normalize_vector(v: list) -> list:
-    """Forces list of floats into specific coordinate precision."""
-    return [round(float(x), 4) for x in v]
-
-def sanitize_identifier(name: str) -> str:
-    """Stripped alphanumeric cleanup for roblox object names."""
-    return ''.join(c for c in name if c.isalnum() or c in ['_', '-'])
-
-class DataSchemaEnforcer:
-    def __init__(self, schema: dict):
-        self.schema = schema
-
-    def validate(self, payload: dict) -> bool:
-        """Quick schema check for dictionary integrity."""
-        return all(k in payload and isinstance(payload[k], self.schema[k]) for k in self.schema)
+if __name__ == '__main__':
+    # Example usage for python-utils-64
+    test_stream = [{'instance_id': 1234, 'properties': {}, 'timestamp': 1672531200}]
+    main_loop(test_stream)
