@@ -1,26 +1,43 @@
-import base64
-import json
-import zlib
+import collections
+import functools
 
-class RobloxDataCodec:
-    """Creative approach to Roblox DataStore compression and encoding."""
-    
-    def __init__(self, key: bytes = b'roblox-v64'):
-        self.key = key
+class RobloxSessionManager:
+    def __init__(self):
+        self._registry = collections.defaultdict(list)
+        self._active = True
 
-    def pack(self, data: dict) -> str:
-        """Compresses dict to a compact, Roblox-friendly base64 string."""
-        json_data = json.dumps(data, separators=(',', ':')).encode('utf-8')
-        compressed = zlib.compress(json_data, level=9)
-        obfuscated = bytes([b ^ self.key[i % len(self.key)] for i, b in enumerate(compressed)])
-        return base64.urlsafe_b64encode(obfuscated).decode('utf-8')
+    def register_task(self, scope: str, callback: callable):
+        self._registry[scope].append(callback)
+        return lambda: self._registry[scope].remove(callback)
 
-    def unpack(self, encoded: str) -> dict:
-        """Restores serialized Roblox data from compact format."""
-        raw = base64.urlsafe_b64decode(encoded)
-        deobfuscated = bytes([b ^ self.key[i % len(self.key)] for i, b in enumerate(raw)])
-        return json.loads(zlib.decompress(deobfuscated).decode('utf-8'))
+    def execute_lifecycle(self, scope: str, *args, **kwargs):
+        if not self._active:
+            return
+        for task in self._registry.get(scope, []):
+            try:
+                task(*args, **kwargs)
+            except Exception as e:
+                print(f"[Roblox-Utils-64] Lifecycle error in {scope}: {e}")
 
-def sanitize_roblox_keys(data: dict) -> dict:
-    """Removes non-conformant keys for DataStore compatibility."""
-    return {str(k): (sanitize_roblox_keys(v) if isinstance(v, dict) else v) for k, v in data.items()}
+    def shutdown(self):
+        self._active = False
+        for scope in list(self._registry.keys()):
+            self.execute_lifecycle(f"cleanup_{scope}")
+            self._registry.pop(scope)
+
+class RobloxPipe:
+    def __init__(self, buffer_size: int = 1024):
+        self.buffer = collections.deque(maxlen=buffer_size)
+
+    def emit(self, data: any):
+        self.buffer.append(data)
+
+    def __iter__(self):
+        while self.buffer:
+            yield self.buffer.popleft()
+
+    @property
+    def entropy(self):
+        return len(self.buffer)
+
+instance = RobloxSessionManager()
