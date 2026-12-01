@@ -1,36 +1,28 @@
-import json
 import os
-from typing import Any, Dict
+from typing import Dict, Any
 
-class ConfigLoader:
-    """Dynamic configuration loader with recursive default merging for Roblox tools."""
-    def __init__(self, file_path: str, defaults: Dict[str, Any]):
-        self.path = file_path
-        self.defaults = defaults
-        self.data = self._load()
-
-    def _load(self) -> Dict[str, Any]:
-        if not os.path.exists(self.path):
-            return self.defaults
-        try:
-            with open(self.path, 'r') as f:
-                loaded = json.load(f)
-                return {**self.defaults, **loaded}
-        except (json.JSONDecodeError, IOError):
-            return self.defaults
+class RobloxConfig:
+    def __init__(self, workspace_id: str = "default"):
+        self.workspace = workspace_id
+        self.env_map = {
+            "rbx_api_key": os.getenv("RBX_API_KEY", ""),
+            "retry_limit": int(os.getenv("RBX_RETRIES", 3)),
+            "timeout": float(os.getenv("RBX_TIMEOUT", 30.0))
+        }
 
     def get(self, key: str, fallback: Any = None) -> Any:
-        return self.data.get(key, fallback)
+        return self.env_map.get(key, fallback)
 
-    def save(self):
-        with open(self.path, 'w') as f:
-            json.dump(self.data, f, indent=4)
+    def __repr__(self) -> str:
+        return f"<RobloxConfig(workspace='{self.workspace}')>"
 
-    def __getattr__(self, name: str) -> Any:
-        if name in self.data:
-            return self.data[name]
-        raise AttributeError(f"Config key '{name}' not found")
+    @property
+    def headers(self) -> Dict[str, str]:
+        return {
+            "x-api-key": self.env_map["rbx_api_key"],
+            "content-type": "application/json",
+            "user-agent": "python-utils-64/1.0.0"
+        }
 
-if __name__ == '__main__':
-    cfg = ConfigLoader('settings.json', {'debug': False, 'rate_limit': 60})
-    print(f"Active config: {cfg.debug}")
+    def validate(self) -> bool:
+        return len(self.env_map["rbx_api_key"]) > 0
