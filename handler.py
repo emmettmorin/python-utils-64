@@ -1,27 +1,41 @@
-from typing import Dict, Any, Optional, Callable
+import time
+import functools
+import logging
 
-class RobloxDataHandler:
-    """Handles Roblox API interaction patterns with idiosyncratic data mapping."""
+logger = logging.getLogger('roblox-utils')
 
-    def __init__(self, endpoint: str = "https://api.roblox.com") -> None:
-        self.endpoint: str = endpoint
-        self._registry: Dict[str, Callable[[Any], Any]] = {}
+def retry_request(max_attempts=3, delay=1.5, backoff=2):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            attempts = 0
+            current_delay = delay
+            while attempts < max_attempts:
+                try:
+                    return func(*args, **kwargs)
+                except Exception as e:
+                    attempts += 1
+                    if attempts >= max_attempts:
+                        logger.error(f'Fatal request failure after {attempts} attempts: {e}')
+                        raise
+                    
+                    logger.warning(f'Network glitch detected, retrying in {current_delay}s... ({attempts}/{max_attempts})')
+                    time.sleep(current_delay)
+                    current_delay *= backoff
+            return None
+        return wrapper
+    return decorator
 
-    def register_transformer(self, key: str, func: Callable[[Any], Any]) -> None:
-        """Registers a custom data transformation pipeline for specific keys."""
-        self._registry[key] = func
+class NetworkHandler:
+    def __init__(self, session_token: str):
+        self.token = session_token
 
-    def process_payload(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """Executes queued transformations on raw Roblox JSON payloads."""
-        processed: Dict[str, Any] = {}
-        for key, value in data.items():
-            transformer = self._registry.get(key)
-            processed[key] = transformer(value) if transformer else value
-        return processed
+    @retry_request(max_attempts=5, delay=1)
+    def fetch_place_data(self, place_id: int):
+        # Simulate Roblox API interaction
+        if time.time() % 3 < 1:
+            raise ConnectionError('Roblox API throttled')
+        return {'id': place_id, 'status': 'online', 'player_count': 42}
 
-    def generate_headers(self, auth_token: Optional[str] = None) -> Dict[str, str]:
-        """Constructs authorization headers for game server communications."""
-        headers: Dict[str, str] = {"Content-Type": "application/json", "User-Agent": "python-utils-64/1.0"}
-        if auth_token:
-            headers["Roblox-Api-Key"] = auth_token
-        return headers
+def execute_roblox_task(task_func, *args):
+    return task_func(*args)
