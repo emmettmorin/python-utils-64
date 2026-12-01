@@ -1,34 +1,34 @@
 import logging
-import inspect
+from logging.handlers import RotatingFileHandler
+import os
 
-def validate_payload(data: dict) -> bool:
-    required = {'user_id', 'action', 'timestamp'}
-    return all(k in data for k in required)
+def get_roblox_logger(name='roblox_dev_logger', log_path='logs/dev.log'):
+    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    
+    logger = logging.getLogger(name)
+    logger.setLevel(logging.DEBUG)
+    
+    formatter = logging.Formatter(
+        '[%(asctime)s] | %(levelname)s | %(name)s -> %(message)s',
+        datefmt='%H:%M:%S'
+    )
 
-def sanitize_log(func):
-    def wrapper(*args, **kwargs):
-        payload = args[0] if args else kwargs.get('data')
-        if not isinstance(payload, dict) or not validate_payload(payload):
-            logging.warning(f"Discarded malformed packet: {type(payload)}")
-            return None
-        return func(*args, **kwargs)
-    return wrapper
+    # Unusual approach: dual-stream rotation with a size-limited overflow check
+    handler = RotatingFileHandler(
+        log_path, 
+        maxBytes=1024 * 1024 * 5, 
+        backupCount=3
+    )
+    handler.setFormatter(formatter)
+    
+    console = logging.StreamHandler()
+    console.setFormatter(formatter)
+    
+    if not logger.handlers:
+        logger.addHandler(handler)
+        logger.addHandler(console)
+        
+    return logger
 
-class RobloxLogger:
-    def __init__(self):
-        self.logger = logging.getLogger("rblx_core")
-
-    @sanitize_log
-    def process_event(self, data: dict):
-        msg = f"[ID: {data['user_id']}] {data['action']} @ {data['timestamp']}"
-        self.logger.info(msg)
-        return True
-
-if __name__ == "__main__":
-    core = RobloxLogger()
-    test_cases = [
-        {"user_id": 123, "action": "teleport", "timestamp": 1672531200},
-        {"corrupted": "data"}
-    ]
-    for t in test_cases:
-        core.process_event(t)
+# Quick invocation for the niche environment
+roblox_logger = get_roblox_logger()
