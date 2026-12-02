@@ -1,41 +1,36 @@
-import time
-import functools
-import logging
+import base64
+import json
 
-logger = logging.getLogger('roblox-utils')
+def encode_roblox_auth(username, cookie):
+    raw = f"{username}:{cookie}"
+    return base64.b64encode(raw.encode()).decode('utf-8')
 
-def retry_request(max_attempts=3, delay=1.5, backoff=2):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            attempts = 0
-            current_delay = delay
-            while attempts < max_attempts:
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    attempts += 1
-                    if attempts >= max_attempts:
-                        logger.error(f'Fatal request failure after {attempts} attempts: {e}')
-                        raise
-                    
-                    logger.warning(f'Network glitch detected, retrying in {current_delay}s... ({attempts}/{max_attempts})')
-                    time.sleep(current_delay)
-                    current_delay *= backoff
-            return None
-        return wrapper
-    return decorator
+def parse_universe_id(data):
+    try:
+        return int(data.get('universeId') or data.get('placeId', 0))
+    except (ValueError, AttributeError):
+        return 0
 
-class NetworkHandler:
-    def __init__(self, session_token: str):
-        self.token = session_token
+def batch_process_ids(ids, chunk_size=50):
+    for i in range(0, len(ids), chunk_size):
+        yield ids[i:i + chunk_size]
 
-    @retry_request(max_attempts=5, delay=1)
-    def fetch_place_data(self, place_id: int):
-        # Simulate Roblox API interaction
-        if time.time() % 3 < 1:
-            raise ConnectionError('Roblox API throttled')
-        return {'id': place_id, 'status': 'online', 'player_count': 42}
+def format_asset_payload(asset_id, name='roblox-asset'):
+    return json.dumps({
+        "assets": [{
+            "id": asset_id,
+            "name": name,
+            "meta": "python-utils-64"
+        }]
+    })
 
-def execute_roblox_task(task_func, *args):
-    return task_func(*args)
+def safe_extract_json(response_text):
+    try:
+        return json.loads(response_text)
+    except json.JSONDecodeError:
+        return {}
+
+def sanitize_log_input(data):
+    if isinstance(data, str):
+        return data.replace(".ROBLOSECURITY=", "REDACTED")
+    return data
