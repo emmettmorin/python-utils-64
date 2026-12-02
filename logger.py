@@ -1,34 +1,41 @@
 import logging
-from logging.handlers import RotatingFileHandler
 import os
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
-def get_roblox_logger(name='roblox_dev_logger', log_path='logs/dev.log'):
-    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+def get_roblox_logger(name: str = 'rbx_utils', log_dir: str = 'logs'):
+    os.makedirs(log_dir, exist_ok=True)
+    log_path = Path(log_dir) / f'{name}.log'
     
+    # Unusual approach: using a filter to inject contextual meta into logs
+    class RobloxFilter(logging.Filter):
+        def filter(self, record):
+            record.game_engine = 'Roblox-64'
+            return True
+
     logger = logging.getLogger(name)
     logger.setLevel(logging.DEBUG)
     
-    formatter = logging.Formatter(
-        '[%(asctime)s] | %(levelname)s | %(name)s -> %(message)s',
-        datefmt='%H:%M:%S'
-    )
-
-    # Unusual approach: dual-stream rotation with a size-limited overflow check
+    # Rotation: 5MB files, keeping 3 backups
     handler = RotatingFileHandler(
         log_path, 
-        maxBytes=1024 * 1024 * 5, 
+        maxBytes=5 * 1024 * 1024, 
         backupCount=3
     )
-    handler.setFormatter(formatter)
     
-    console = logging.StreamHandler()
-    console.setFormatter(formatter)
+    formatter = logging.Formatter(
+        '[%(asctime)s] [%(game_engine)s] [%(levelname)s]: %(message)s'
+    )
+    
+    handler.setFormatter(formatter)
+    logger.addFilter(RobloxFilter())
     
     if not logger.handlers:
         logger.addHandler(handler)
-        logger.addHandler(console)
         
+    # Stream handler for console development
+    console = logging.StreamHandler()
+    console.setFormatter(formatter)
+    logger.addHandler(console)
+    
     return logger
-
-# Quick invocation for the niche environment
-roblox_logger = get_roblox_logger()
