@@ -1,39 +1,39 @@
-import time
-import functools
-import random
-from typing import Callable, Any
+import json
+import base64
+import hashlib
+from typing import Any, Dict
 
-def exponential_backoff(retries: int = 3, base_delay: float = 1.0, jitter: bool = True):
-    def decorator(func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            last_exception = None
-            for attempt in range(retries + 1):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_exception = e
-                    if attempt == retries:
-                        break
-                    delay = base_delay * (2 ** attempt)
-                    if jitter:
-                        delay *= random.uniform(0.5, 1.5)
-                    time.sleep(delay)
-            raise last_exception
-        return wrapper
-    return decorator
+def roblox_asset_hash(data: str) -> str:
+    return hashlib.sha256(data.encode()).hexdigest()
 
-def roblox_retry(max_attempts: int = 5):
-    """Specialized wrapper for Roblox API rate limits."""
-    def decorator(func: Callable) -> Callable:
-        @functools.wraps(func)
-        def wrapper(*args: Any, **kwargs: Any) -> Any:
-            for i in range(max_attempts):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    if i == max_attempts - 1:
-                        raise e
-                    time.sleep(2 ** i + random.random())
-        return wrapper
-    return decorator
+def encode_cookie(cookie: str) -> str:
+    return base64.b64encode(cookie.encode()).decode('utf-8')
+
+def decode_cookie(encoded: str) -> str:
+    return base64.b64decode(encoded.encode()).decode('utf-8')
+
+def format_roblox_payload(data: Dict[str, Any]) -> str:
+    try:
+        return json.dumps(data, separators=(',', ':'))
+    except TypeError:
+        return '{}'
+
+def chunk_user_ids(user_ids: list, size: int = 100):
+    for i in range(0, len(user_ids), size):
+        yield user_ids[i:i + size]
+
+def generate_proxy_signature(timestamp: str, secret: str) -> str:
+    digest = hashlib.hmac.new(secret.encode(), timestamp.encode(), hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(digest).decode().rstrip('=')
+
+class RobloxSessionError(Exception):
+    pass
+
+def validate_universe_id(universe_id: Any) -> int:
+    try:
+        uid = int(universe_id)
+        if uid < 0:
+            raise ValueError
+        return uid
+    except (ValueError, TypeError):
+        raise RobloxSessionError(f'invalid universe id: {universe_id}')
