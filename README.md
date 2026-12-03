@@ -1,50 +1,38 @@
 # python-utils-64
 
-A lightweight, high-performance Python toolkit designed to streamline Roblox development workflows and API interactions. This library simplifies complex data processing tasks, making it easier to interface with Roblox’s ecosystem programmatically.
+A lightweight Python toolkit designed to streamline interactions with the Roblox ecosystem. This library provides efficient utilities for data parsing, API communication, and asset management automation.
 
 ## Features
 
-*   **RBX-Asset Downloader:** Automated fetching and parsing of asset metadata and content from the Roblox CDN.
-*   **Cookie Session Manager:** Secure handling of `.ROBLOSECURITY` tokens with built-in validation and CSRF token extraction.
-*   **DataStore Batch Processor:** Optimized serialization tools for interacting with Roblox DataStore APIs in bulk.
-*   **Rate-Limit Awareness:** Intelligent request throttling to ensure compliance with Roblox API documentation while maintaining high throughput.
+*   **Roblox API Client:** Simplified wrappers for authenticated Roblox API requests, including cookie-based session management and X-CSRF-Token handling.
+*   **Data Parsing:** Built-in utilities for handling complex Roblox JSON structures, specifically for catalog item metadata and user profile analytics.
+*   **Rate-Limit Awareness:** Intelligent request throttling logic that respects Roblox's API rate limits to prevent IP blocks during bulk operations.
+*   **Asset Utilities:** Automated functions for processing asset IDs and validating thumbnail availability directly from the Roblox CDN.
 
 ## Installation
 
-Install `python-utils-64` via pip:
+Install the package via pip:
 
 ```bash
 pip install python-utils-64
 ```
 
-To include dependencies for advanced authentication, use:
-
-```bash
-pip install python-utils-64[auth]
-```
-
-## Usage
-
-Below is a simple example demonstrating how to initialize a session and fetch user information:
+## Basic Usage
 
 ```python
 from python_utils_64 import RobloxClient
 
-# Initialize client with your session token
-client = RobloxClient(cookie="YOUR_ROBLOSECURITY_TOKEN")
+# Initialize client with your .ROBLOSECURITY cookie
+client = RobloxClient(cookie="YOUR_ROBLOSECURITY_COOKIE")
 
-# Fetch authenticated user profile
-user = client.get_authenticated_user()
-print(f"Logged in as: {user.name} (ID: {user.id})")
+# Fetch user details by ID
+user = client.get_user(12345678)
+print(f"Username: {user.name}, Is Online: {user.is_online}")
 
-# Example: Get game pass information
-pass_info = client.get_game_pass_details(1234567)
-print(f"Pass Price: {pass_info.price} Robux")
+# Get metadata for a catalog item
+asset = client.get_asset_info(1818)
+print(f"Item Name: {asset.name}, Price: {asset.price}")
 ```
-
-## Contributing
-
-Contributions are welcome! Please open an issue to discuss proposed changes or submit a pull request with unit tests.
 
 ## License
 
