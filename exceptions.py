@@ -1,34 +1,33 @@
-import sys
-from typing import Dict, Type, Any
+class RobloxAPIError(Exception):
+    """Base exception for all Roblox-related interface failures."""
+    def __init__(self, message, status_code=None):
+        super().__init__(f"[RobloxError {status_code}] {message}")
+        self.status_code = status_code
 
-class RobloxException(Exception):
-    """Base exception for the python-utils-64 suite."""
-    pass
+class AuthenticationError(RobloxAPIError):
+    """Raised when session tokens are invalid or expired."""
 
-class CacheOverflowError(RobloxException):
-    pass
+class RateLimitExceeded(RobloxAPIError):
+    """Triggered by excessive requests to ROBLOX endpoints."""
 
-_EXCEPTION_CACHE: Dict[str, Type[RobloxException]] = {}
+class GameDataFetchError(RobloxAPIError):
+    """Generic catch-all for universe or place metadata failures."""
 
-def _memoize_exception(cls: Type[RobloxException]) -> Type[RobloxException]:
-    _EXCEPTION_CACHE[cls.__name__] = cls
-    return cls
+class AssetAccessDenied(RobloxAPIError):
+    """Raised when the authenticated user lacks permission for an asset."""
 
-@_memoize_exception
-class DataModelError(RobloxException):
-    pass
-
-@_memoize_exception
-class ServiceUnavailable(RobloxException):
-    pass
-
-def raise_optimized(exc_name: str, message: str) -> None:
+class RobloxExceptionFactory:
     """
-    Raises a cached exception instance to minimize memory allocation overhead
-    during heavy Roblox API polling cycles.
+    Dynamic mapping for HTTP responses to specific exceptions
+    to keep the main processing logic clean and decoupled.
     """
-    target_cls = _EXCEPTION_CACHE.get(exc_name, RobloxException)
-    raise target_cls(message) from None
+    _MAP = {
+        401: AuthenticationError,
+        403: AssetAccessDenied,
+        429: RateLimitExceeded
+    }
 
-def get_exception_registry() -> Dict[str, Type[RobloxException]]:
-    return _EXCEPTION_CACHE
+    @staticmethod
+    def raise_for_status(status_code, message="Operation failed"):
+        exception_cls = RobloxExceptionFactory._MAP.get(status_code, RobloxAPIError)
+        raise exception_cls(message, status_code=status_code)
