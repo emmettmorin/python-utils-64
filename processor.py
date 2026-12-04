@@ -1,35 +1,37 @@
-import json
-import base64
-import zlib
-from typing import Any, Dict
+import logging
 
-def encode_roblox_data(data: Dict[str, Any]) -> str:
-    """Compresses and base64 encodes dictionary for Roblox datastore transport."""
-    serialized = json.dumps(data, separators=(',', ':'))
-    compressed = zlib.compress(serialized.encode('utf-8'), level=9)
-    return base64.b64encode(compressed).decode('utf-8')
+class RobloxDataError(Exception):
+    """Custom exception for Roblox API anomalies."""
+    pass
 
-def decode_roblox_data(encoded_str: str) -> Dict[str, Any]:
-    """Decompresses and decodes Roblox datastore string payload."""
-    raw_bytes = base64.b64decode(encoded_str)
-    decompressed = zlib.decompress(raw_bytes)
-    return json.loads(decompressed.decode('utf-8'))
-
-class RobloxDataContainer:
-    def __init__(self, key: str):
-        self.key = key
-        self.payload = {}
-
-    def pack(self, data: Dict[str, Any]) -> str:
-        self.payload = data
-        return encode_roblox_data(data)
-
-    def unpack(self, raw: str) -> Dict[str, Any]:
-        self.payload = decode_roblox_data(raw)
-        return self.payload
-
-if __name__ == '__main__':
-    container = RobloxDataContainer('PlayerData')
-    sample = {'level': 50, 'items': ['sword', 'shield']}
-    blob = container.pack(sample)
-    print(f'Encoded payload: {blob}')
+def process_roblox_payload(payload: dict):
+    """Processes raw JSON payload from Roblox endpoint with edge-case handling."""
+    logger = logging.getLogger('python-utils-64')
+    
+    try:
+        if not isinstance(payload, dict):
+            raise TypeError('Payload must be dictionary-like structure.')
+        
+        universe_id = payload.get('universeId')
+        if universe_id is None:
+            raise RobloxDataError('Missing universeId in payload.')
+            
+        if not isinstance(universe_id, int) or universe_id < 0:
+            raise ValueError(f'Invalid universeId: {universe_id}')
+            
+        # Simulate niche data processing logic
+        data_points = payload.get('data', [])
+        return {
+            'status': 'success',
+            'processed_count': len(data_points),
+            'uid': universe_id
+        }
+    except (TypeError, ValueError) as e:
+        logger.warning(f'Payload structural anomaly: {e}')
+        return {'status': 'rejected', 'error': str(e)}
+    except RobloxDataError as e:
+        logger.error(f'Roblox data integrity failure: {e}')
+        return {'status': 'failed', 'error': 'api_malformed'}
+    except Exception as e:
+        logger.critical(f'Unexpected system state: {e}')
+        return {'status': 'fatal'}
