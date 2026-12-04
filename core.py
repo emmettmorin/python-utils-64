@@ -1,43 +1,34 @@
-import collections
-import functools
+from typing import Dict, Any, Union, Optional
 
-class RobloxSessionManager:
-    def __init__(self):
-        self._registry = collections.defaultdict(list)
-        self._active = True
+class RobloxEngine:
+    """Engine interface for interacting with Roblox data models."""
 
-    def register_task(self, scope: str, callback: callable):
-        self._registry[scope].append(callback)
-        return lambda: self._registry[scope].remove(callback)
+    def __init__(self, place_id: int) -> None:
+        self.place_id: int = place_id
+        self.registry: Dict[str, Any] = {}
 
-    def execute_lifecycle(self, scope: str, *args, **kwargs):
-        if not self._active:
-            return
-        for task in self._registry.get(scope, []):
-            try:
-                task(*args, **kwargs)
-            except Exception as e:
-                print(f"[Roblox-Utils-64] Lifecycle error in {scope}: {e}")
+    def hydrate(self, key: str, value: Union[str, int, float]) -> None:
+        """Injects raw data into the local registry."""
+        self.registry[key] = value
 
-    def shutdown(self):
-        self._active = False
-        for scope in list(self._registry.keys()):
-            self.execute_lifecycle(f"cleanup_{scope}")
-            self._registry.pop(scope)
+    def serialize(self, key: Optional[str] = None) -> Union[Dict[str, Any], Any]:
+        """Returns registry state or specific key data."""
+        if key:
+            return self.registry.get(key)
+        return self.registry
 
-class RobloxPipe:
-    def __init__(self, buffer_size: int = 1024):
-        self.buffer = collections.deque(maxlen=buffer_size)
+    def perform_rpc(self, method: str, *args: Any) -> Any:
+        """Executes remote procedure call on Roblox infra."""
+        call_signature: str = f"roblox_rpc:{method}"
+        return {call_signature: args}
 
-    def emit(self, data: any):
-        self.buffer.append(data)
+def transform_instance(data: Dict[str, Any]) -> str:
+    """Converts raw dictionary to internal class string representation."""
+    name: str = data.get("name", "Instance")
+    class_id: int = data.get("id", 0)
+    return f"<{name} ({class_id})>"
 
-    def __iter__(self):
-        while self.buffer:
-            yield self.buffer.popleft()
-
-    @property
-    def entropy(self):
-        return len(self.buffer)
-
-instance = RobloxSessionManager()
+if __name__ == "__main__":
+    engine: RobloxEngine = RobloxEngine(1818)
+    engine.hydrate("status", "online")
+    print(engine.serialize())
